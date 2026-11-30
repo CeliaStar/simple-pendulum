@@ -8,17 +8,62 @@
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a24; }
   canvas { display: block; }
+
+  /* 画布下方控制面板（深色质感增量） */
+  #panel {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 18px 26px;
+    padding: 12px 22px;
+    background: rgba(22, 22, 32, 0.94);
+    border-top: 1px solid rgba(90, 140, 255, 0.25);
+    font: 13px 'Segoe UI', Consolas, monospace;
+    color: #aebcdc; z-index: 10; user-select: none;
+  }
+  #panel .ctrl { display: flex; align-items: center; gap: 10px; }
+  #panel label { white-space: nowrap; color: #8fa3c8; }
+  #panel .val { color: #6fb6ff; min-width: 72px; display: inline-block; }
+  #panel input[type="range"] {
+    width: 150px; accent-color: #5aa9ff; cursor: pointer;
+    background: transparent;
+  }
+  #panel button {
+    margin-left: auto; padding: 8px 22px;
+    background: #1f5fbf; color: #eaf6ff;
+    border: 1px solid #5aa9ff; border-radius: 6px;
+    font: 600 13px 'Segoe UI', sans-serif; cursor: pointer;
+    transition: background .15s;
+  }
+  #panel button:hover { background: #2f74e0; }
+  #panel button:active { background: #174a96; }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
+
+<div id="panel">
+  <div class="ctrl">
+    <label>摆长 <span class="val" id="vL">200 px</span>
+      <input type="range" id="sL" min="100" max="350" step="1" value="200"></label>
+  </div>
+  <div class="ctrl">
+    <label>重力 <span class="val" id="vG">9.8 m/s²</span>
+      <input type="range" id="sG" min="1" max="25" step="0.1" value="9.8"></label>
+  </div>
+  <div class="ctrl">
+    <label>阻尼 <span class="val" id="vD">0.0070</span>
+      <input type="range" id="sD" min="0" max="0.01" step="0.0001" value="0.007"></label>
+  </div>
+  <button id="btnReset" type="button">重置摆动</button>
+</div>
+
 <script>
 "use strict";
 
-/* ================= 参数区（验收约束） ================= */
-const L_PX   = 200;        // 摆长 200px（显示）
-const G      = 9.8;        // 重力加速度 9.8 m/s²
-const L_M    = 0.2;        // 物理摆长（米）→ 显示比例 1000px/m，使摆动节奏自然
+/* ================= 参数区（验收约束，可被面板实时修改） ================= */
+let L_PX   = 200;        // 摆长 200px（显示）
+let G      = 9.8;        // 重力加速度 9.8 m/s²
+let DAMP   = 0.007;      // 阻尼 0.000~0.010（映射自然衰减强度）
+const physL = () => L_PX / 1000; // 物理摆长（米）→ 1000px/m
 const THETA0 = 45 * Math.PI / 180; // 初始摆角 45°
 
 const canvas = document.getElementById("cv");
@@ -45,8 +90,9 @@ let omega = 0;        // 角速度 (rad/s)
 const trail = [];     // 摆球轨迹
 
 function stepPhysics(dt) {
-  // 单摆运动方程：θ'' = -(g/L)·sin(θ)   ← 大角度下也精确（非小角近似）
-  const alpha = -(G / L_M) * Math.sin(theta) - 0.4 * omega; // 自然阻尼衰减
+  // 单摆运动方程：θ'' = -(g/L)·sin(θ) - c·ω  ← 大角度下也精确（非小角近似）
+  // 阻尼映射：面板值 DAMP(0~0.01) × 60 → 等效空气阻力系数(0~0.6)
+  const alpha = -(G / physL()) * Math.sin(theta) - (DAMP * 60) * omega;
   omega += alpha * dt;          // 半隐式欧拉积分（稳定）
   theta += omega * dt;
 }
@@ -120,15 +166,15 @@ function draw() {
   ctx.shadowBlur = 0;
 
   // HUD 信息面板
-  const T = 2 * Math.PI * Math.sqrt(L_M / G);
+  const T = 2 * Math.PI * Math.sqrt(physL() / G);
   const deg = (theta * 180 / Math.PI).toFixed(1);
   ctx.font = "13px 'Segoe UI', Consolas, monospace";
   ctx.fillStyle = "rgba(200,215,245,0.9)";
   ctx.fillText("单摆模拟器 · 简谐振动", 20, 30);
   ctx.fillStyle = "rgba(150,170,210,0.85)";
   const lines = [
-    "摆长 L = 200 px",
-    "重力 g = 9.8 m/s²",
+    "摆长 L = " + L_PX + " px",
+    "重力 g = " + G.toFixed(1) + " m/s²",
     "初始摆角 θ₀ = 45°",
     "当前摆角 θ = " + deg + "°",
     "周期 T ≈ " + T.toFixed(2) + " s"
@@ -137,6 +183,30 @@ function draw() {
 
   return { bx, by };
 }
+
+/* ================= 控制面板接线（增量） ================= */
+const sL = document.getElementById("sL"), vL = document.getElementById("vL");
+const sG = document.getElementById("sG"), vG = document.getElementById("vG");
+const sD = document.getElementById("sD"), vD = document.getElementById("vD");
+
+sL.addEventListener("input", () => {
+  L_PX = Number(sL.value);
+  vL.textContent = L_PX + " px";
+  resize(); // 重算摆长自适应比例
+});
+sG.addEventListener("input", () => {
+  G = Number(sG.value);
+  vG.textContent = G.toFixed(1) + " m/s²";
+});
+sD.addEventListener("input", () => {
+  DAMP = Number(sD.value);
+  vD.textContent = DAMP.toFixed(4);
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  theta = THETA0;  // 精准回到 45°
+  omega = 0;       // 静止释放
+  trail.length = 0;// 清空轨迹
+});
 
 /* ================= 动画主循环（requestAnimationFrame） ================= */
 let last = performance.now();
