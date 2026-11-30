@@ -1,0 +1,41 @@
+# ========== Windows 系统 ==========
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ========== 编辑器 / IDE ==========
+.vscode/
+.idea/
+*.swp
+*~
+
+# ========== Python ==========
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+*.egg-info/
+.pytest_cache/
+
+# ========== MATLAB / Simulink ==========
+*.asv
+*.mexw*
+slprj/
+*.slxc
+*.autosave
+
+# ========== 密码与密钥（绝不能上传） ==========
+.env
+*.pem
+*.key
+secrets.*
+credentials.*
+
+# ========== 系统临时文件 ==========
+*.tmp
+*.log
+*.bak
