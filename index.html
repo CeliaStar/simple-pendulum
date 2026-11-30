@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>单摆模拟器 · 简谐振动 | 曹文静 6108126035</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a24; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<script>
+"use strict";
+
+/* ================= 参数区（验收约束） ================= */
+const L_PX   = 200;        // 摆长 200px（显示）
+const G      = 9.8;        // 重力加速度 9.8 m/s²
+const L_M    = 0.2;        // 物理摆长（米）→ 显示比例 1000px/m，使摆动节奏自然
+const THETA0 = 45 * Math.PI / 180; // 初始摆角 45°
+
+const canvas = document.getElementById("cv");
+const ctx = canvas.getContext("2d");
+
+let W = 0, H = 0, pivotX = 0, pivotY = 0, scale = 1;
+function resize() {
+  W = canvas.width  = window.innerWidth  * devicePixelRatio;
+  H = canvas.height = window.innerHeight * devicePixelRatio;
+  canvas.style.width  = window.innerWidth  + "px";
+  canvas.style.height = window.innerHeight + "px";
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const w = window.innerWidth, h = window.innerHeight;
+  pivotX = w / 2;
+  pivotY = Math.max(70, h * 0.18);
+  scale  = Math.min(1, (h - pivotY - 90) / L_PX); // 摆长自适应缩放
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ================= 物理状态 ================= */
+let theta = THETA0;   // 当前摆角 (rad)
+let omega = 0;        // 角速度 (rad/s)
+const trail = [];     // 摆球轨迹
+
+function stepPhysics(dt) {
+  // 单摆运动方程：θ'' = -(g/L)·sin(θ)   ← 大角度下也精确（非小角近似）
+  const alpha = -(G / L_M) * Math.sin(theta) - 0.4 * omega; // 自然阻尼衰减
+  omega += alpha * dt;          // 半隐式欧拉积分（稳定）
+  theta += omega * dt;
+}
+
+/* ================= 绘制 ================= */
+function draw() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const L  = L_PX * scale;
+  const bx = pivotX + Math.sin(theta) * L;
+  const by = pivotY + Math.cos(theta) * L;
+  const R  = 14;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 背景 #1a1a24（CSS 已设，这里补一层网格科技感）
+  ctx.strokeStyle = "rgba(90,110,160,0.07)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+  // 静止参考线（竖直方向）
+  ctx.setLineDash([6, 8]);
+  ctx.strokeStyle = "rgba(120,160,255,0.18)";
+  ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(pivotX, pivotY + L + 40); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 摆动圆弧
+  ctx.strokeStyle = "rgba(80,140,255,0.15)";
+  ctx.beginPath();
+  ctx.arc(pivotX, pivotY, L, Math.PI / 2 - THETA0, Math.PI / 2 + THETA0);
+  ctx.stroke();
+
+  // 轨迹（微弱拖尾）
+  if (trail.length > 1) {
+    ctx.lineWidth = 2;
+    for (let i = 1; i < trail.length; i++) {
+      const a = i / trail.length;
+      ctx.strokeStyle = `rgba(100,180,255,${a * 0.35})`;
+      ctx.beginPath();
+      ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+      ctx.lineTo(trail[i].x, trail[i].y);
+      ctx.stroke();
+    }
+  }
+
+  // 摆杆
+  ctx.strokeStyle = "#8fa8d8";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(bx, by); ctx.stroke();
+
+  // 支点
+  ctx.fillStyle = "#c8d6f0";
+  ctx.beginPath(); ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2); ctx.fill();
+
+  // 摆球：微弱发光光效
+  const glow = ctx.createRadialGradient(bx, by, 0, bx, by, R * 3);
+  glow.addColorStop(0,   "rgba(120,190,255,0.55)");
+  glow.addColorStop(0.4, "rgba(80,150,255,0.18)");
+  glow.addColorStop(1,   "rgba(80,150,255,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(bx, by, R * 3, 0, Math.PI * 2); ctx.fill();
+
+  ctx.shadowColor = "#66b3ff";
+  ctx.shadowBlur  = 18;
+  const ball = ctx.createRadialGradient(bx - 4, by - 4, 2, bx, by, R);
+  ball.addColorStop(0, "#eaf6ff");
+  ball.addColorStop(0.5, "#5aa9ff");
+  ball.addColorStop(1, "#1f5fbf");
+  ctx.fillStyle = ball;
+  ctx.beginPath(); ctx.arc(bx, by, R, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // HUD 信息面板
+  const T = 2 * Math.PI * Math.sqrt(L_M / G);
+  const deg = (theta * 180 / Math.PI).toFixed(1);
+  ctx.font = "13px 'Segoe UI', Consolas, monospace";
+  ctx.fillStyle = "rgba(200,215,245,0.9)";
+  ctx.fillText("单摆模拟器 · 简谐振动", 20, 30);
+  ctx.fillStyle = "rgba(150,170,210,0.85)";
+  const lines = [
+    "摆长 L = 200 px",
+    "重力 g = 9.8 m/s²",
+    "初始摆角 θ₀ = 45°",
+    "当前摆角 θ = " + deg + "°",
+    "周期 T ≈ " + T.toFixed(2) + " s"
+  ];
+  lines.forEach((s, i) => ctx.fillText(s, 20, 54 + i * 18));
+
+  return { bx, by };
+}
+
+/* ================= 动画主循环（requestAnimationFrame） ================= */
+let last = performance.now();
+function loop(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  dt = Math.min(dt, 0.05); // 防止切后台后跳变
+
+  // 物理子步进（提高数值稳定性）
+  const sub = 4, h = dt / sub;
+  for (let i = 0; i < sub; i++) stepPhysics(h);
+
+  const p = draw();
+  trail.push({ x: p.bx, y: p.by });
+  if (trail.length > 40) trail.shift();
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
