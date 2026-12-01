@@ -79,7 +79,8 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   pivotX = w / 2;
   pivotY = Math.max(70, h * 0.18);
-  scale  = Math.min(1, (h - pivotY - 90) / L_PX); // 摆长自适应缩放
+  // 修复：scale 下限钳制，窗口过矮时不得为负（否则 arc 半径为负抛 IndexSizeError）
+  scale  = Math.max(0.05, Math.min(1, (h - pivotY - 90) / L_PX));
 }
 window.addEventListener("resize", resize);
 resize();
@@ -100,7 +101,9 @@ function stepPhysics(dt) {
 /* ================= 绘制 ================= */
 function draw() {
   const w = window.innerWidth, h = window.innerHeight;
-  const L  = L_PX * scale;
+  // 修复：绘制半径非负/有限兜底，杜绝 arc() 负半径异常
+  const rawL = L_PX * scale;
+  const L = (Number.isFinite(rawL) && rawL > 1) ? rawL : 200;
   const bx = pivotX + Math.sin(theta) * L;
   const by = pivotY + Math.cos(theta) * L;
   const R  = 14;
